@@ -111,8 +111,38 @@ test( 'zooming in shows every layer', async ( { page } ) =>
   expect( errors ).toEqual( [] );
 } );
 
+/**
+ * Wait until the war panel shows the state of the war: the victory town bar while it is
+ * underway, or the winner once it is over.
+ *
+ * @param {import('@playwright/test').Page} page Page to wait on.
+ * @returns {Promise<void>} Resolves once the panel is filled.
+ */
+const waitForWar = async page =>
+{
+  await expect( page.locator( '.war-part, .war-winner' ).first() ).toBeVisible( { timeout: 20000 } );
+};
+
+/**
+ * Serve the live war state with the winner replaced, so a test does not depend on whether
+ * the real war is underway or over.
+ *
+ * @param {import('@playwright/test').Page} page Page whose requests to change.
+ * @param {string} winner War API winner: 'NONE', 'WARDENS' or 'COLONIALS'.
+ * @returns {Promise<void>} Resolves once the route is in place.
+ */
+const routeWarWinner = async ( page, winner ) =>
+{
+  await page.route( '**/api/war/able', async route =>
+  {
+    const response = await route.fetch();
+    route.fulfill( { response, json: { ...( await response.json() ), winner } } );
+  } );
+};
+
 test( 'war overview shows victory towns per team', async ( { page } ) =>
 {
+  await routeWarWinner( page, 'NONE' );
   await page.goto( '/' );
 
   const panel = page.locator( '.war' );
@@ -125,6 +155,16 @@ test( 'war overview shows victory towns per team', async ( { page } ) =>
   const tip = page.locator( '.tooltip' );
   await expect( tip.locator( '.tooltip-title' ) ).toHaveText( 'Wardens' );
   await expect( tip.locator( '.tooltip-detail' ) ).toContainText( /\d+ of \d+ victory towns \(\d+%\) · \d+ needed to win/ );
+} );
+
+test( 'war overview shows the winner once the war is over', async ( { page } ) =>
+{
+  await routeWarWinner( page, 'COLONIALS' );
+  await page.goto( '/' );
+
+  const panel = page.locator( '.war' );
+  await expect( panel.locator( '.war-winner' ) ).toHaveText( 'Colonials won', { timeout: 20000 } );
+  await expect( panel.locator( '.war-bar' ) ).toHaveCount( 0 );
 } );
 
 test( 'war overview counts key structures per team and shows the players', async ( { page } ) =>
@@ -808,7 +848,7 @@ test( 'map look settings shade hexes and change colours, names and sizes', async
 {
   await page.route( '**/api/stats/able**', route => route.fulfill( { json: sampleStats() } ) );
   await page.goto( '/' );
-  await expect( page.locator( '.war-part' ).first() ).toBeVisible( { timeout: 20000 } );
+  await waitForWar( page );
 
   await page.getByRole( 'tab', { name: 'Settings' } ).click();
   const panel = page.getByRole( 'tabpanel', { name: 'Settings' } );
@@ -838,7 +878,7 @@ test( 'map look settings shade hexes and change colours, names and sizes', async
 test( 'the map controls pan, zoom and show the whole map again', async ( { page } ) =>
 {
   await page.goto( '/' );
-  await expect( page.locator( '.war-part' ).first() ).toBeVisible( { timeout: 20000 } );
+  await waitForWar( page );
   const controls = page.getByRole( 'group', { name: 'Map controls' } );
   const start = await centrePoint( page );
 
