@@ -219,14 +219,16 @@ F.A.T.T. needs a web server that applies the rewrite rules in `.htaccess`, and P
 the curl and pdo_sqlite extensions and write access to `.api/` and the web root.
 
 Every push to master runs the Deploy workflow: it lints, builds the app, installs the PHP
-dependencies, runs the unit tests, and commits the finished site to the `production` branch.
-That branch is the web root as it should be on the server, including `.api/vendor/`, without
-the source and tooling folders. Point the server's git deploy at `production`; it needs no
-Node.js or Composer.
+dependencies, runs the unit tests, and uploads the finished site over FTP to the web root,
+including `.api/vendor/` and without the source and tooling folders. The server needs no
+Node.js or Composer. The workflow file [.github/workflows/deploy.yml](.github/workflows/deploy.yml)
+lists the repository secrets it needs (the FTP server, account, password, and web root folder)
+and the folders it leaves out. After the first run it uploads only what changed, tracked in
+`.ftp-deploy-sync-state.json` on the server.
 
 The runtime folders `.api/data/` (the war log database), `.api/cache/`, `.logs/`, and the
-settings in `.api/.env` exist only on the server. The `.gitignore` in `production` lists them,
-so a deploy leaves them alone; check that once on a new server before relying on it.
+settings in `.api/.env` exist only on the server. The upload leaves them alone: they are not in
+the repository, and the workflow excludes the `.api/` ones.
 
 Request `/api/cron` every 15 seconds to record the war log, the map history, and the
 statistics. Without it the war log is still recorded, but only while someone has the page open.
