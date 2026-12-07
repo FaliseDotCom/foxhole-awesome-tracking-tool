@@ -7,6 +7,8 @@
  * Distances are in world map pixels unless a name says otherwise; toKm() converts them.
  */
 
+import { regionHex } from './regions.js';
+
 /**
  * Metres per world map pixel: a hex is 2,184 m wide corner to corner and 1,024 px in the image.
  * @type {number}
@@ -105,6 +107,36 @@ export const classify = ( state, team, fighting ) =>
 export const buildTerritory = ( states, team, fighting ) => Object.fromEntries(
   Object.entries( states ).map( ( [ key, state ] ) => [ key, { cls: classify( state, team, fighting.has( state.hex ) ), scorched: state.scorched } ] )
 );
+
+/**
+ * Options that let a route go anywhere it may go at all.
+ * @type {{ enemy: boolean, contested: boolean, avoidNeutral: boolean, avoidScorched: boolean }}
+ */
+const RELAXED = { enemy: true, contested: true, avoidNeutral: false, avoidScorched: false };
+
+/**
+ * Close the regions of hexes outside the current war: no route goes through them, whatever the
+ * options.
+ *
+ * @param {Record<string, { cls: string, scorched: boolean }>} territory Territory by region key.
+ * @param {string[]}                                           regions   Region keys to check,
+ *   such as those of the graph.
+ * @param {string[]}                                           hexes     World data keys of the
+ *   hexes in the war.
+ * @returns {Record<string, { cls: string, scorched: boolean, closed?: boolean }>} The territory
+ *   with closed: true for every region outside the war.
+ */
+export const closeOutside = ( territory, regions, hexes ) =>
+{
+  const open = new Set( hexes ),
+        result = { ...territory };
+  for ( const key of regions )
+  {
+    const hex = regionHex( key );
+    if ( hex && !open.has( hex ) ) result[ key ] = { ...unknown, closed: true };
+  }
+  return result;
+};
 
 /**
  * Territory of a region, neutral when unknown.
@@ -261,6 +293,7 @@ export const snap = ( graph, x, y ) =>
  */
 const factorOf = ( info, options ) =>
 {
+  if ( info.closed ) return Infinity;
   if ( info.cls === 'enemy' && !options.enemy ) return Infinity;
   if ( info.cls === 'contested' && !options.contested ) return Infinity;
   if ( info.cls === 'neutral' && options.avoidNeutral ) return Infinity;
@@ -607,6 +640,8 @@ export const autoOptions = ( options, places ) =>
 
   places.forEach( ( info, place ) =>
   {
+    // no option opens a hex outside the war
+    if ( info.closed ) return;
     if ( info.cls === 'enemy' ) change( 'enemy', true, place );
     if ( info.cls === 'contested' ) change( 'contested', true, place );
     if ( info.cls === 'neutral' ) change( 'avoidNeutral', false, place );
@@ -625,16 +660,24 @@ export const autoOptions = ( options, places ) =>
  * @param {object}  to        Snapped end of the leg.
  * @returns {string[]} Option names; empty when no single option is enough.
  */
-const openingOptions = ( graph, territory, options, from, to ) =>
+const openingOptions = ( graph, territory, options, from, to ) => Object.keys( RELAXED )
+  .filter( option => options[ option ] !== RELAXED[ option ] )
+  .filter( option => passable( graph, territory, { ...options, [ option ]: RELAXED[ option ] }, from, to ) );
+
+/**
+ * Whether the options leave a road between two snapped points.
+ *
+ * @param {object}  graph     Graph from prepareGraph().
+ * @param {object}  territory Territory by region key.
+ * @param {Options} options   Options to try.
+ * @param {object}  from      Snapped start.
+ * @param {object}  to        Snapped end.
+ * @returns {boolean} Whether a route exists.
+ */
+const passable = ( graph, territory, options, from, to ) =>
 {
-  const relaxed = { enemy: true, contested: true, avoidNeutral: false, avoidScorched: false };
-  return Object.keys( relaxed )
-    .filter( option => options[ option ] !== relaxed[ option ] )
-    .filter( option =>
-    {
-      const factors = regionFactors( graph, territory, { ...options, [ option ]: relaxed[ option ] } );
-      return search( graph, factors, edgeCosts( graph, factors ), from, to ) !== null;
-    } );
+  const factors = regionFactors( graph, territory, options );
+  return search( graph, factors, edgeCosts( graph, factors ), from, to ) !== null;
 };
 
 /**
@@ -648,8 +691,9 @@ const openingOptions = ( graph, territory, options, from, to ) =>
  *   map pixels, each leg with its road and off-road length, its pieces (region key, class,
  *   length, points) and the snapped points it starts and ends at; or { ok: false, reason, …,
  *   options, auto } with reason 'far' (place is the place too far from a road), 'island' (leg
- *   between separate road networks) or 'blocked' (leg closed by the options; opening lists the
- *   options that would each open it).
+ *   between separate road networks), 'outside' (every road of the leg leaves the hexes of the
+ *   war, see closeOutside()) or 'blocked' (leg closed by the options; opening lists the options
+ *   that would each open it).
  */
 export const planRoute = ( graph, { places, territory, options } ) =>
 {
@@ -675,6 +719,10 @@ export const planRoute = ( graph, { places, territory, options } ) =>
     }
 
     const found = search( graph, factors, costs, from, to );
+    if ( !found && !passable( graph, territory, { ...effective, ...RELAXED }, from, to ) )
+    {
+      return { ...answer, ok: false, reason: 'outside', leg };
+    }
     if ( !found ) return { ...answer, ok: false, reason: 'blocked', leg, opening: openingOptions( graph, territory, effective, from, to ) };
 
     const pieces = found.pieces.map( piece =>

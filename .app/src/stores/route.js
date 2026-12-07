@@ -3,8 +3,9 @@ import { grid } from './grid';
 import { search } from './search';
 import { territory } from './territory';
 import { roads } from './roads';
+import { world } from './world';
 import { view } from './view';
-import { prepareGraph, planRoute, buildTerritory, toKm, DEFAULT_OPTIONS, MODES, CLASSES, MAX_SNAP, METRES_PER_PIXEL } from '@lib/routing';
+import { prepareGraph, planRoute, buildTerritory, closeOutside, toKm, DEFAULT_OPTIONS, MODES, CLASSES, MAX_SNAP, METRES_PER_PIXEL } from '@lib/routing';
 import { VEHICLE_CLASSES, estimateFuel, classFigures, SAFETY_MARGIN, GAME_VERSION } from '@lib/vehicles';
 
 /**
@@ -318,6 +319,10 @@ const explain = ( plan, chosen ) =>
   {
     return `No road links ${ from } to ${ to }: they lie on separate road networks, such as an island or a land mass reached only by sea, or the traced roads have a gap there.`;
   }
+  if ( plan.reason === 'outside' )
+  {
+    return `No road from ${ from } to ${ to } stays inside the hexes of this war.`;
+  }
 
   const words = plan.opening.map( key => options.find( option => option.key === key ).territory.replace( /^a /, '' ).replace( 'region', 'regions' ) );
   return words.length
@@ -347,7 +352,7 @@ const autoNotes = ( auto, chosen ) => Object.fromEntries( auto.map( change =>
  * ok: false with a message when there is no route. Distances in km.
  * @type {import('svelte/store').Readable<object|null>}
  */
-const result = derived( [ prefs, points, graph, territory.states, territory.fighting ], ( [ $prefs, $points, $graph, $states, $fighting ] ) =>
+const result = derived( [ prefs, points, graph, territory.states, territory.fighting, world.hexes ], ( [ $prefs, $points, $graph, $states, $fighting, $hexes ] ) =>
 {
   if ( !$prefs.team || !$graph || !isComplete( $points ) ) return null;
 
@@ -358,7 +363,7 @@ const result = derived( [ prefs, points, graph, territory.states, territory.figh
 
   const plan = planRoute( $graph, {
     places: chosen.map( point => point.place ),
-    territory: buildTerritory( $states, $prefs.team, $fighting ),
+    territory: closeOutside( buildTerritory( $states, $prefs.team, $fighting ), $graph.regions, $hexes ),
     options: {
       mode: $prefs.mode,
       ...Object.fromEntries( Object.keys( DEFAULT_OPTIONS ).map( key => [ key, $prefs[ key ] ] ) )
@@ -520,8 +525,11 @@ export const route = {
           point = get( points ).find( entry => entry.id === id );
     if ( !point ) return;
 
-    const where = territory.locate( x, y ),
-          bounds = grid.bounds( where.hex ),
+    const where = territory.locate( x, y );
+    // a hex outside the war is not on the map; keep picking
+    if ( !get( world.hexes ).includes( where.hex ) ) return;
+
+    const bounds = grid.bounds( where.hex ),
           near = bounds ? search.placeOf( where.hex, { x: ( x - bounds.x ) / bounds.width, y: ( y - bounds.y ) / bounds.height } ) : '',
           name = near ? `Map point – ${ near }` : 'Map point';
 

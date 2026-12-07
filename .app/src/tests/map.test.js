@@ -78,6 +78,35 @@ test( 'opening the map without a link shows the whole map', async ( { page } ) =
   expect( Math.abs( opened.y - fitted.y ) ).toBeLessThan( 2 );
 } );
 
+test( 'hexes a war leaves out are not on the map, in the search or in the fitted view', async ( { page } ) =>
+{
+  // a war on three hexes in a row: Dead Lands with Callahan's Passage above and Umbral Wildwood
+  // below, all in column 6
+  const hex = { i: 1, s: 0, l: 0, v: 1, d: [] };
+  await page.route( '**/api/shards', route => route.fulfill( { json: [ 'able' ] } ) );
+  await page.route( '**/api/data/able', route => route.fulfill( { json: { DeadLands: hex, CallahansPassage: hex, UmbralWildwood: hex } } ) );
+  await page.setViewportSize( { width: 1280, height: 720 } );
+  await page.goto( '/' );
+
+  await expect( page.locator( 'svg.layer.backgrounds svg.hex' ) ).toHaveCount( 3 );
+  await expect( page.locator( 'svg.layer.backgrounds svg.hex.DeadLandsHex' ) ).toHaveCount( 1 );
+
+  const field = page.getByRole( 'combobox', { name: 'Search places and structures' } );
+  await field.fill( 'fingers' );
+  await expect( page.getByRole( 'option' ) ).toHaveCount( 0 );
+  await field.fill( 'umbral' );
+  await expect( page.getByRole( 'option' ).first() ).toContainText( 'Umbral Wildwood' );
+  await field.fill( '' );
+
+  // Numpad5 fits the three hexes: the centre of Dead Lands, at 5121, 3108 in map pixels
+  await field.blur();
+  await page.keyboard.press( 'Numpad5' );
+  await page.waitForTimeout( 1000 );
+  const centre = await centrePoint( page );
+  expect( Math.abs( centre.x - 5121 ) ).toBeLessThan( 5 );
+  expect( Math.abs( centre.y - 3108 ) ).toBeLessThan( 5 );
+} );
+
 test( 'resizing keeps the centre of the map in place', async ( { page } ) =>
 {
   await page.setViewportSize( { width: 1280, height: 720 } );

@@ -1,7 +1,9 @@
  <script>
   
   import { onMount, onDestroy } from 'svelte';
+  import { get } from 'svelte/store';
   import { view } from '@stores/view';
+  import { world } from '@stores/world';
   import panzoom from 'panzoom';
   import { zoom } from '@stores/zoom'
   import { visible } from '@stores/visible';
@@ -156,14 +158,15 @@
   }
 
   /**
-   * Fit the whole map on screen.
+   * Fit the hexes of the current war on screen.
    *
    * @param {boolean} smooth Animate the change.
    * @returns {void}
    */
   const centerMap = ( smooth = false ) =>
   {
-    showPoint( grid.width / 2, grid.height / 2, fitScale( grid.width, grid.height ), smooth ? 400 : 0 );
+    const box = grid.extent( get( world.hexes ) );
+    showPoint( box.x + box.width / 2, box.y + box.height / 2, fitScale( box.width, box.height ), smooth ? 400 : 0 );
   }
 
   /**

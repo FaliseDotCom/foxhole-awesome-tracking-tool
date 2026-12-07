@@ -323,6 +323,27 @@ export const grid = {
     }
     return null   
   },
+  /**
+   * Box around hexes, in map pixels.
+   *
+   * @param {string[]} keys World data keys of the hexes.
+   * @returns {{ x: number, y: number, width: number, height: number }} The box; the whole map
+   *   when no key is a known hex.
+   */
+  extent: keys =>
+  {
+    const boxes = keys.filter( key => key in world ).map( key => grid.bounds( key ) );
+    if ( !boxes.length ) return { x: 0, y: 0, width, height };
+
+    const x = Math.min( ...boxes.map( box => box.x ) ),
+          y = Math.min( ...boxes.map( box => box.y ) );
+    return {
+      x,
+      y,
+      width: Math.max( ...boxes.map( box => box.x + box.width ) ) - x,
+      height: Math.max( ...boxes.map( box => box.y + box.height ) ) - y
+    };
+  },
   getPoints,
   getPolyStrings,
   getPolyArrays,

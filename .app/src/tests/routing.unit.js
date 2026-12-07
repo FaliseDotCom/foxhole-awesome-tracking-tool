@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { prepareGraph, planRoute, buildTerritory, classify, autoOptions, snap, toKm, DEFAULT_OPTIONS, MAX_SNAP } from '../lib/routing.js';
+import { prepareGraph, planRoute, buildTerritory, closeOutside, classify, autoOptions, snap, toKm, DEFAULT_OPTIONS, MAX_SNAP } from '../lib/routing.js';
 import { createRegionIndex } from '../lib/regions.js';
 import { classFigures, estimateFuel, litresPerKm, SAFETY_MARGIN, VEHICLES, VEHICLE_CLASSES } from '../lib/vehicles.js';
 
@@ -136,6 +136,25 @@ test( 'a route closed by the options says which option would open it', () =>
   assert.equal( answer.reason, 'blocked' );
   assert.equal( answer.leg, 0 );
   assert.deepEqual( answer.opening.sort(), [ 'contested', 'enemy' ] );
+} );
+
+test( 'no route goes through a hex outside the war, whatever the options', () =>
+{
+  // closeOutside() closes the regions it is given whose hex is not in the war: here the north
+  const north_closed = closeOutside( territory( 'W' ), [ 'H/North' ], [] );
+  assert.equal( north_closed[ 'H/North' ].closed, true );
+  assert.equal( north_closed[ 'H/South' ].closed, undefined );
+  assert.deepEqual( regionsOf( plan( north_closed, { enemy: true } ) ), [ 'H/Middle', 'H/South', 'H/Middle' ] );
+
+  // regions of hexes in the war stay as they are
+  assert.deepEqual( closeOutside( territory( 'W' ), [ 'H/North' ], [ 'H' ] ), territory( 'W' ) );
+
+  // with both roads closed there is no route, and no option would open one
+  const both_closed = closeOutside( territory( 'W' ), [ 'H/North', 'H/South' ], [] );
+  const answer = plan( both_closed, { enemy: true } );
+  assert.equal( answer.ok, false );
+  assert.equal( answer.reason, 'outside' );
+  assert.equal( answer.leg, 0 );
 } );
 
 test( 'avoiding scorched and neutral regions takes another road', () =>

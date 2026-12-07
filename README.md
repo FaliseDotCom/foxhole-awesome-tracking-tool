@@ -23,7 +23,10 @@ F.A.T.T. can stand for any of the following:
 
 ## What it does
 
-- Renders the whole world, all 53 hexes, with their background maps, borders, and regions.
+- Renders the hexes of the current war, with their background maps, borders, and regions. A
+  war can use part of the world (53 hexes): the War API's map list says which, and the map,
+  the search, the road layer and the route planner leave the other hexes out. Until the data
+  has loaded, and while the War API is down, every hex is drawn.
 - Refreshes every 10 seconds and draws all public map items — town halls, relic bases, keeps,
   factories, mines, rocket sites, and so on — with a Warden, Colonial, neutral, or scorched
   icon.
@@ -34,8 +37,8 @@ F.A.T.T. can stand for any of the following:
   when zoomed out, then every map item, then region labels, then minor labels.
 - Supports mouse, touch, and keyboard pan and zoom (arrows / WASD / numpad to pan, `+` / `-`
   to zoom, numpad 5 to recentre). Buttons at the bottom on the logo's side do the same:
-  arrows, a zoom slider, and one that shows the whole map (hidden on narrow screens, which pan
-  and zoom by touch). The map opens showing the whole map, or the view in the link, which a
+  arrows, a zoom slider, and one that fits the hexes of the war on screen (hidden on narrow
+  screens, which pan and zoom by touch). The map opens showing the whole map, or the view in the link, which a
   reload keeps.
 - Zoomed out, hovering a hex shows its structures per team, its casualties in the last hour
   and day, and its three latest war log entries.

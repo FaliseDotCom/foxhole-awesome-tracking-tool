@@ -233,6 +233,14 @@ const getStructures = data =>
 };
 
 /**
+ * Places in the hexes of the current war: hexes a war leaves out are not on the map.
+ *
+ * @param {string[]} hexes World data keys of the hexes in the war.
+ * @returns {object[]} Place entries.
+ */
+const placesIn = hexes => getPlaces().filter( entry => hexes.includes( entry.hex ) );
+
+/**
  * Rank an entry for the query words: 0 best, 3 for no match.
  *
  * @param {object} entry   Search entry.
@@ -253,9 +261,10 @@ const rank = ( entry, query, parts ) =>
  *
  * @param {string} text Query as typed.
  * @param {object} data World store value, for structures.
+ * @param {string[]} hexes World data keys of the hexes in the war, for places.
  * @returns {object[]} At most max_suggestions entries.
  */
-const find = ( text, data ) =>
+const find = ( text, data, hexes ) =>
 {
   const query = normalise( text );
   if ( query.length < min_query ) return [];
@@ -263,7 +272,7 @@ const find = ( text, data ) =>
   const parts = query.split( ' ' ),
         matches = [];
 
-  for ( const entry of [ ...getPlaces(), ...getStructures( data ) ] )
+  for ( const entry of [ ...placesIn( hexes ), ...getStructures( data ) ] )
   {
     const r = rank( entry, query, parts );
     if ( r < 3 ) matches.push( { entry, r } );
@@ -381,14 +390,14 @@ const createField = ( { onChoose, onClear = () => {} } ) =>
 
   /**
    * What the list shows: suggestions for the query, or recent choices when the field is empty.
-   * Structures in recent choices that no longer exist are left out.
+   * Structures in recent choices that no longer exist, and places outside the war, are left out.
    * @type {import('svelte/store').Readable<{ heading: string, entries: object[] }>}
    */
-  const list = derived( [ query, recent, world ], ( [ $query, $recent, $world ] ) =>
+  const list = derived( [ query, recent, world, world.hexes ], ( [ $query, $recent, $world, $hexes ] ) =>
   {
-    if ( $query.trim() ) return { heading: '', entries: find( $query, $world ) };
+    if ( $query.trim() ) return { heading: '', entries: find( $query, $world, $hexes ) };
 
-    const all = [ ...getPlaces(), ...getStructures( $world ) ];
+    const all = [ ...placesIn( $hexes ), ...getStructures( $world ) ];
     const entries = $recent
       .map( id => all.find( entry => entryId( entry ) === id ) )
       .filter( Boolean );

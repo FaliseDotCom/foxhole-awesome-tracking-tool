@@ -1,5 +1,6 @@
-import { writable, derived, get } from 'svelte/store';
+import { writable, readable, derived, get } from 'svelte/store';
 import { shards } from './shards'
+import { grid } from './grid'
 import { config } from './config'
 import { analytics } from './analytics'
 import { viewerId } from '@lib/viewer-id'
@@ -117,6 +118,27 @@ const past = writable( null );
  */
 const shown = derived( [ { subscribe }, past ], ( [ $live, $past ] ) => $past ? $past.hexes : $live );
 
+/**
+ * World data keys of the hexes in the current war, in world data order: a war can use part of
+ * the map (the War API's map list, which the data follows). Every hex while no data is known,
+ * so the map is complete while loading and when the War API is down.
+ * @type {import('svelte/store').Readable<string[]>}
+ */
+const hexes = readable( grid.items, set =>
+{
+  let signature = '';
+  return subscribe( $live =>
+  {
+    const keys = new Set( Object.keys( $live ).map( grid.key ).filter( Boolean ) ),
+          next = keys.size ? grid.items.filter( key => keys.has( key ) ) : grid.items,
+          next_signature = next.join( ' ' );
+    // the data refreshes every few seconds; pass on a new list only when it changes
+    if ( next_signature === signature ) return;
+    signature = next_signature;
+    set( next );
+  } );
+} );
+
 // when shard changes reload everything
 shards.subscribe( s => {
   shard = s;
@@ -136,6 +158,8 @@ export const world = {
   past: { subscribe: past.subscribe },
   // state of the last request, for showing an error message
   status: { subscribe: status.subscribe },
+  // world data keys of the hexes in the current war; the map leaves the others out
+  hexes: { subscribe: hexes.subscribe },
 
   /**
    * Show the map as it was at a moment of the current war.

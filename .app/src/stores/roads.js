@@ -1,5 +1,6 @@
 import { writable, derived } from 'svelte/store';
 import { config } from './config';
+import { world } from './world';
 
 /**
  * The road network of the whole map (assets/data/roads.json, made by
@@ -48,12 +49,13 @@ const load = () =>
 };
 
 /**
- * Every road as one SVG path, for drawing the network; empty until it is loaded.
+ * Every road in the hexes of the current war as one SVG path, for drawing the network; empty
+ * until it is loaded.
  * @type {import('svelte/store').Readable<string>}
  */
-const path = derived( network, $network => $network
+const path = derived( [ network, world.hexes ], ( [ $network, $hexes ] ) => $network
   ? $network.edges
-    .filter( edge => Array.isArray( edge.points ) && edge.points.length > 1 )
+    .filter( edge => Array.isArray( edge.points ) && edge.points.length > 1 && $hexes.includes( edge.hex ) )
     .map( edge => `M${ edge.points.map( point => `${ point[ 0 ] } ${ point[ 1 ] }` ).join( 'L' ) }` )
     .join( '' )
   : '' );

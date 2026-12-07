@@ -42,6 +42,14 @@ import inside from 'robust-point-in-polygon';
 export const regionKey = ( hex, area ) => `${ hex }/${ area }`;
 
 /**
+ * Hex of a region key; the reverse of the first half of regionKey().
+ *
+ * @param {string} key Region key.
+ * @returns {string} World data key of the hex, '' for a key without one.
+ */
+export const regionHex = key => key.includes( '/' ) ? key.slice( 0, key.indexOf( '/' ) ) : '';
+
+/**
  * Corners of the hexagon in a hex image: flat top and bottom, corners left and right.
  *
  * @param {Hex} hex Hex with its bounds.
