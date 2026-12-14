@@ -139,7 +139,7 @@ Every route answers JSON. A shard that is down or unknown answers `502` with an 
 | `GET /api/log/<shard>` | War log events. `?limit=` (at most 1000), `?since=<id>` and `?before=<id>` page through them; `&major=1` adds older major events. Also says when the scheduled task last ran. |
 | `GET /api/history/<shard>?at=<ms>` | The map items of every hex as they were at that moment, like `/api/data`. |
 | `GET /api/structures/<shard>/<hex>?at=<ms>` | Since when each structure in a hex is held by its team (built or taken) and since when it is scorched, from the war log; now, or at a moment of the war. |
-| `GET /api/stats/<shard>?hours=24` | Casualties over time and per hex, when each hex last changed, and players and viewers over time. `?hours=war` covers the whole war. |
+| `GET /api/stats/<shard>?hours=24` | Casualties over time and per hex, when each hex last changed, and players and viewers over time. `?hours=war` covers the whole war; only the spans the charts offer (4, 8, 24, 168 or war) are answered, any other value gives 24. Answers are reused for 30 seconds. |
 | `GET /api/players` | The last player count from Steam. |
 | `GET /api/analytics` | Where the browser sends visitor statistics; `[]` when that is off. |
 | `GET /api/health` | Whether the scheduled task runs, and the War API changes of the last 30 days (new hexes, icon types or map flags, hexes gone). |
@@ -257,7 +257,11 @@ choice is remembered in the browser, and the Settings tab explains this.
 The viewers in the Stats tab do not come from Matomo. While a map is open and visible, its
 requests for map data carry a random id, kept in the browser so that reloads and other tabs
 count once, and replaced after 5 minutes unused. The server counts the ids it saw in the last
-5 minutes and then forgets them.
+5 minutes and then forgets them. One address adds at most 10 viewers in those 5 minutes, so a
+script cannot inflate the count with made-up ids. The server stores a keyed hash of the address
+next to each id, never the address itself; the random key is made on first use in
+`.api/data/viewer-key.txt`. Behind Cloudflare the address comes from `CF-Connecting-IP`, which
+is trusted only from Cloudflare's own addresses (`.api/lib/client-ip.php`).
 
 ## Repository layout
 

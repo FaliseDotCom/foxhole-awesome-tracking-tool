@@ -22,7 +22,8 @@
    *   GET /api/stats/<shard>?hours=24  casualties over time and per hex (last hour and day),
    *                          ?hours=war for the whole war, at most 300 samples per series,
    *                          when each hex last changed, players and viewers over time, and
-   *                          the viewers watching now
+   *                          the viewers watching now; only the spans the charts offer (4, 8,
+   *                          24, 168 or war, any other value gives 24), reused for 30 seconds
    *   GET /api/history/<shard>?at=<ms>  the map data of every hex as it was at that moment of
    *                          the current war, like /api/data; 404 before historySince
    *   GET /api/structures/<shard>/<hex>?at=<ms>  since when each structure in a hex is held by
@@ -197,8 +198,7 @@
     {
       json( [ 'error' => 'Shard is unknown or unavailable' ], 502 );
     }
-    $hours = (string) ( $_GET[ 'hours' ] ?? '24' );
-    $stats = stats_summary( $shard, $hours === 'war' ? STATS_WHOLE_WAR : max( 1, (int) $hours ) );
+    $stats = stats_summary_cached( $shard, stats_span_hours( $_GET[ 'hours' ] ?? null ) );
     if ( !$stats )
     {
       json( [ 'error' => 'No statistics yet' ], 404 );

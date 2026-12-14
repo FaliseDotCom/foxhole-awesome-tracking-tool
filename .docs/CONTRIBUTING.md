@@ -28,6 +28,7 @@ npm run lint
 npm test
 cd ..
 php .api/tests/warlog-diff-test.php
+php .api/tests/limits-test.php
 ```
 
 Keep pull requests focused on one change and describe what you changed and why.

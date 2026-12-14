@@ -53,6 +53,7 @@ jobs:
         run: |
           npm run test:unit --prefix .app
           php .api/tests/warlog-diff-test.php
+          php .api/tests/limits-test.php
 
       - name: Upload over FTP
         uses: SamKirkland/FTP-Deploy-Action@v4.4.0

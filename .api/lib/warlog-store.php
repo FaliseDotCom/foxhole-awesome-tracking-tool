@@ -155,6 +155,10 @@ class WarlogStore
     // columns added after the first release; databases created before get them here
     $this->addColumn( 'events', 'recorded_by', 'TEXT' );
     $this->addColumn( 'status', 'recorded_by', 'TEXT' );
+    // where a viewer came from (a keyed hash of the address, see viewers.php), to limit the
+    // viewers one address can add
+    $this->addColumn( 'viewing', 'source', 'TEXT' );
+    $this->db->exec( 'CREATE INDEX IF NOT EXISTS viewing_source ON viewing ( source, seen )' );
     $this->addColumn( 'status', 'cron_at', 'INTEGER' );
   }
 
@@ -535,17 +539,33 @@ class WarlogStore
   }
 
   /**
-   * Note when a viewer was last seen, at most every VIEWER_WRITE_INTERVAL.
+   * Note when a viewer was last seen, at most every VIEWER_WRITE_INTERVAL. A new viewer is
+   * added only while its source has fewer than a number of viewers seen since a moment; a
+   * viewer already known is always kept up to date.
    *
-   * @param  string $id   Viewer id, random per page load.
-   * @param  int    $time Time in ms.
+   * @param  string $id     Viewer id, random per browser.
+   * @param  int    $time   Time in ms.
+   * @param  string $source Where the viewer came from.
+   * @param  int    $since  Viewers of the source seen since this time in ms count.
+   * @param  int    $max    Most viewers counted per source.
    * @return void
    */
-  public function seeViewer( string $id, int $time ) : void
+  public function seeViewer( string $id, int $time, string $source, int $since, int $max ) : void
   {
-    $this->db->prepare( 'INSERT INTO viewing ( id, seen ) VALUES ( ?, ? )
-      ON CONFLICT ( id ) DO UPDATE SET seen = excluded.seen WHERE excluded.seen - seen >= ?' )
-      ->execute( [ $id, $time, self::VIEWER_WRITE_INTERVAL ] );
+    $query = $this->db->prepare( 'INSERT INTO viewing ( id, seen, source )
+      SELECT :id, :time, :source
+      WHERE EXISTS ( SELECT 1 FROM viewing WHERE id = :id )
+        OR ( SELECT COUNT(*) FROM viewing WHERE source = :source AND seen >= :since ) < :max
+      ON CONFLICT ( id ) DO UPDATE SET seen = excluded.seen WHERE excluded.seen - seen >= :interval' );
+    $query->bindValue( 'id', $id );
+    $query->bindValue( 'source', $source );
+    // as integers: SQLite counts every number as smaller than any text, so COUNT(*) and
+    // excluded.seen - seen, which have no column type, would never compare as meant
+    $query->bindValue( 'time', $time, PDO::PARAM_INT );
+    $query->bindValue( 'since', $since, PDO::PARAM_INT );
+    $query->bindValue( 'max', $max, PDO::PARAM_INT );
+    $query->bindValue( 'interval', self::VIEWER_WRITE_INTERVAL, PDO::PARAM_INT );
+    $query->execute();
   }
 
   /**

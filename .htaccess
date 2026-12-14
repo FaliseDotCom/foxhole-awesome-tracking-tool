@@ -5,6 +5,10 @@
 Options -Indexes
 
 <IfModule mod_headers.c>
+  # never tell visitors which PHP version runs here; .api/bootstrap.php removes it as well
+  Header always unset X-Powered-By
+  Header unset X-Powered-By
+
   # stylesheets and the app page keep their names between deploys, so browsers must check for
   # a new version on every load (a cheap 304 when nothing changed); the scripts in _app/ have
   # new names on every build and can be cached normally

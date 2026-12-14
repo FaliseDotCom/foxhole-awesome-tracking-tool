@@ -28,6 +28,83 @@ const STATS_WHOLE_WAR = 0;
 const STATS_MAX_POINTS = 300;
 
 /**
+ * The spans /api/stats answers, as ?hours= gives them, with their hours: the spans the charts
+ * offer (.app/src/stores/stats.js). Any other value gets the default.
+ * @var array<string, int>
+ */
+const STATS_SPANS = [
+  'war' => STATS_WHOLE_WAR,
+  '168' => 168,
+  '24'  => 24,
+  '8'   => 8,
+  '4'   => 4
+];
+
+/**
+ * The span of /api/stats without a valid ?hours=, a key of STATS_SPANS.
+ * @var string
+ */
+const STATS_DEFAULT_SPAN = '24';
+
+/**
+ * How long an answer of /api/stats is reused, in seconds, so many requests in a short time cost
+ * one set of database queries. The samples it is made of are minutes apart.
+ * @var int
+ */
+const STATS_CACHE_SECONDS = 30;
+
+/**
+ * The hours of a span as ?hours= gives it.
+ *
+ * @param  mixed $span The ?hours= value, which may be anything.
+ * @return int Hours for stats_summary(): one of STATS_SPANS, the default for anything else.
+ */
+function stats_span_hours( mixed $span ) : int
+{
+  $key = is_string( $span ) && isset( STATS_SPANS[ $span ] ) ? $span : STATS_DEFAULT_SPAN;
+  return STATS_SPANS[ $key ];
+}
+
+/**
+ * stats_summary(), reused for STATS_CACHE_SECONDS. Never throws.
+ *
+ * @param  string $shard Shard name, a live shard.
+ * @param  int    $hours Hours, one of STATS_SPANS.
+ * @return array<string, mixed> As stats_summary(); [] without data, which is not cached.
+ */
+function stats_summary_cached( string $shard, int $hours ) : array
+{
+  $cache = new Cache( 'stats' );
+  $key = "stats-{$shard}-{$hours}";
+  try
+  {
+    $stats = $cache->get( $key );
+    if ( is_array( $stats ) && $stats )
+    {
+      return $stats;
+    }
+  }
+  catch ( Throwable $e )
+  {
+    error_log( 'Reading cached statistics failed: ' . $e->getMessage() );
+  }
+
+  $stats = stats_summary( $shard, $hours );
+  if ( $stats )
+  {
+    try
+    {
+      $cache->save( $key, $stats, STATS_CACHE_SECONDS );
+    }
+    catch ( Throwable $e )
+    {
+      error_log( 'Caching statistics failed: ' . $e->getMessage() );
+    }
+  }
+  return $stats;
+}
+
+/**
  * Steam's count of players in the game right now (all shards together; Steam knows no teams).
  * @var string
  */
