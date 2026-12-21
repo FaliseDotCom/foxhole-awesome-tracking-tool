@@ -858,8 +858,12 @@ test( 'a viewer id unused for 5 minutes is renewed', async ( { page } ) =>
 
 test( 'an open map counts as a viewer', async ( { page } ) =>
 {
-  // counting started 5 minutes ago: one sample so far
-  await page.route( '**/api/stats/able**', route => route.fulfill( { json: { ...sampleStats(), viewers: [ [ Date.now() - 300000, 0 ] ], watching: 0 } } ) );
+  // counting started 5 minutes ago: one sample so far, timed from the same clock reading as now
+  await page.route( '**/api/stats/able**', route =>
+  {
+    const stats = sampleStats();
+    return route.fulfill( { json: { ...stats, viewers: [ [ stats.now - 300000, 0 ] ], watching: 0 } } );
+  } );
   const request = page.waitForRequest( '**/api/data/able' );
   await page.goto( '/' );
   expect( ( await request ).headers()[ 'x-fatt-viewer' ] ).toMatch( /^[0-9a-f]{32}$/ );
